@@ -1,6 +1,7 @@
 # ghidra-mn103
 
-A Ghidra processor module for the Panasonic MN103 family (MN10300, AM33 and AM33-2), with decompiler support.
+A Ghidra processor module for the Panasonic MN103 family (MN10300, AM33 and AM33-2), with decompiler support. It
+disassembles, decompiles and emulates MN10300 code in raw firmware images and in MN10300 ELF files.
 
 Ghidra doesn't support these CPUs out of the box. They show up in Panasonic-designed chips, including the ones in
 Olympus cameras like the E-M5 Mark III, where an MN103 core runs most of the camera. I wrote this to read that
@@ -18,7 +19,29 @@ Tested with Ghidra 11.4.2 on Java 21 and Ghidra 12.2 on Java 25; the CI build al
 The language ID is
 `MN103:LE:32:AM33-2`.
 
+## Features
+
+It was built on, and checked against, a real 25 MB camera firmware:
+
+- **Decoding matches GNU objdump exactly.** All 14.1 million instruction positions of that firmware decode the same
+  as objdump, and so do 3.2 million random encodings.
+- **The decompiler sees whole functions.** An MN103 `call` saves the callee's registers and allocates its frame. The
+  module treats that as part of the callee, so stack locals and stack arguments land where they belong.
+- **Hardware loops read as loops.** `setlb` and the `Lcc` branches come out as ordinary `do { } while` loops.
+- **Pointer arguments are where the compiler put them.** The Panasonic convention passes integers in d0/d1 and
+  pointers in a0/a1. An optional compiler spec models that, so `memcpy(dst, src, len)` shows its arguments in order.
+- **Tools for a whole firmware image.** Scripts load symbol lists, repair call frames after analysis, infer
+  parameters, recover switch tables, label peripheral registers and batch-decompile.
+- **Checked on every push.** CI builds it on two Ghidra versions and runs 64 hand-computed emulator cases, a
+  calling-convention check and an ELF import check.
+
 ## Installing
+
+The quickest way is the ZIP for your Ghidra version from the latest release. In Ghidra, choose **File > Install
+Extensions**, click **+**, pick the ZIP and restart Ghidra. To build that ZIP yourself, run
+`make_extension.sh <ghidra> dist`.
+
+By hand:
 
 1. Copy the `MN103` folder into `<ghidra>/Ghidra/Processors/`.
 2. Restart Ghidra. MN103 now appears in the language list when you import a file.
@@ -33,8 +56,11 @@ doesn't, build it yourself:
 
 ## Loading a binary
 
-In the GUI: File > Import File, format **Raw Binary**, language `MN103:LE:32:AM33-2`, and set the base address under
-Options. Then:
+MN10300 ELF files (e_machine 89, or the older 0xbeef) open with this language on their own, through Ghidra's ELF
+loader. Relocations in unlinked object files aren't applied.
+
+For a raw firmware image, in the GUI: File > Import File, format **Raw Binary**, language `MN103:LE:32:AM33-2`, and
+set the base address under Options. Then:
 
 1. Run `MN103AddRamBlock` if you want labels and xrefs for globals in RAM.
 2. Run `MN103LoadSymbols` if you have a symbol list.
@@ -218,11 +244,13 @@ parameters are right.
 
 Other Ghidra modules for this CPU family:
 [michaelbrandi/ghidra-mn103-extension](https://github.com/michaelbrandi/ghidra-mn103-extension) and its fork
-[aleph-void/ghidra-mn103-extension](https://github.com/aleph-void/ghidra-mn103-extension) (`ghidra-rare` branch,
-Apache-2.0: MN10300, AM33 and AM33-2, ELF loading, semantics from the MN1030 manual and compiled C), and
-[txt231/GhidraMn10300](https://github.com/txt231/GhidraMn10300). The `ghidra-rare` module covers the three
-machine variants as separate languages, loads ELF files with relocations and DWARF, targets Ghidra 12, and documents
-its semantics sources in detail. Nothing from these modules is in this one.
+[aleph-void/AV-Ghidra-SLEIGH-Panasonic-MN10300](https://github.com/aleph-void/AV-Ghidra-SLEIGH-Panasonic-MN10300)
+(`ghidra-rare` branch, Apache-2.0: MN10300, AM33 and AM33-2, ELF loading, semantics from the MN1030 manual and
+compiled C), and [txt231/GhidraMn10300](https://github.com/txt231/GhidraMn10300) with its fork
+[v0s/GhidraMn10300](https://github.com/v0s/GhidraMn10300) (MN10300, AM33 and AM33-2 as separate languages, ELF
+loading, GNU ABI compiler specs, tests against the GNU assembler's fixtures). The `ghidra-rare` module loads ELF files
+with relocations and DWARF, targets Ghidra 12, and documents its semantics sources in detail. Nothing from these
+modules is in this one.
 
 ## AI disclosure
 

@@ -1,6 +1,12 @@
-# Builds the module with a stock Ghidra and runs the emulator cases, on every push and pull request.
+# Builds the module with a stock Ghidra and runs the checks, on every push and pull request.
+# Each Ghidra version also builds an installable extension ZIP (kept as a run artifact). A pushed tag v* attaches the
+# ZIPs to a GitHub release of that name.
 name: build
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -55,6 +61,47 @@ jobs:
             -deleteProject 2>&1 | tail -30
           cat "$RUNNER_TEMP/cc.out"
           grep -q ' 0 fail$' "$RUNNER_TEMP/cc.out"
+      - name: ELF files open with this module
+        run: |
+          python3 validation/make_test_elf.py "$RUNNER_TEMP/t.elf" 89
+          python3 validation/make_test_elf.py "$RUNNER_TEMP/t-old.elf" 48879
+          for f in t.elf t-old.elf; do
+            rm -rf "$RUNNER_TEMP/proj3" && mkdir -p "$RUNNER_TEMP/proj3"
+            "$GHIDRA/support/analyzeHeadless" "$RUNNER_TEMP/proj3" ci -import "$RUNNER_TEMP/$f" \
+              -scriptPath validation -postScript ElfOpinionTest.java "$RUNNER_TEMP/elf-$f.out" \
+              -deleteProject 2>&1 | tail -30
+            cat "$RUNNER_TEMP/elf-$f.out"
+            grep -q ' 0 fail$' "$RUNNER_TEMP/elf-$f.out"
+          done
+      - name: Extension ZIP
+        run: |
+          sh make_extension.sh "$GHIDRA" dist
+          ZIP=$(ls dist/*.zip)
+          # install it the way a user would (user Extensions folder) and rerun the emulator cases from it
+          rm -rf "$GHIDRA/Ghidra/Processors/MN103"
+          VER=$(sed -n 's/^application.version=//p' "$GHIDRA/Ghidra/application.properties")
+          EXT="$HOME/.config/ghidra/ghidra_${VER}_PUBLIC/Extensions"
+          mkdir -p "$EXT" && unzip -q "$ZIP" -d "$EXT"
+          rm -rf "$RUNNER_TEMP/proj4" && mkdir -p "$RUNNER_TEMP/proj4"
+          "$GHIDRA/support/analyzeHeadless" "$RUNNER_TEMP/proj4" ci -import "$RUNNER_TEMP/blank.bin" \
+            -processor MN103:LE:32:AM33-2 -loader BinaryLoader -loader-baseAddr 0x60021020 -noanalysis \
+            -scriptPath validation -postScript MN103CaseTests.java validation/emu_cases.txt "$RUNNER_TEMP/cases-ext.out" \
+            -deleteProject 2>&1 | tail -30
+          cat "$RUNNER_TEMP/cases-ext.out"
+          grep -q ' 0 fail$' "$RUNNER_TEMP/cases-ext.out"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-ghidra-${{ matrix.ghidra.version }}
+          path: ${{ env.ZIP }}
+      - name: Attach to the release (tags v* only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes-file RELEASE_NOTES.md || true
+          gh release upload "$TAG" "$ZIP" --clobber
       - name: Python and shell syntax
         run: |
           python3 -m py_compile $(find . -name '*.py')

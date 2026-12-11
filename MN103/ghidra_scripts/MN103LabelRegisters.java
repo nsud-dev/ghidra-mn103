@@ -49,8 +49,8 @@ public class MN103LabelRegisters extends GhidraScript {
                 if (dt != null && lst.getDefinedDataAt(ad) == null && lst.getInstructionContaining(ad) == null) {
                     try { lst.createData(ad, dt); } catch (Exception e) { /* overlaps other data: keep the label */ }
                 }
-                if (!cmt.isEmpty() && lst.getComment(CodeUnit.EOL_COMMENT, ad) == null)
-                    lst.setComment(ad, CodeUnit.EOL_COMMENT, cmt);
+                if (!cmt.isEmpty() && lst.getComment(CommentType.EOL, ad) == null)
+                    lst.setComment(ad, CommentType.EOL, cmt);
                 regs++;
             }
         }

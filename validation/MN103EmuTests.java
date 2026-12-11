@@ -2,7 +2,6 @@
 // args: <tests.tsv> <out.tsv>
 // tests.tsv columns: id, addr, mnemonic, operands, insn hex, "reg=hex ..." initial state, region base (hex)
 // Output per test: id, then d0..d3 a0..a3 r0..r7 psw-flags mdr sp (hex), then CRC of the 4 KB region.
-import ghidra.app.emulator.EmulatorHelper;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.*;
 import ghidra.program.model.lang.*;
@@ -32,15 +31,15 @@ public class MN103EmuTests extends GhidraScript {
                 byte[] insn = new byte[c[4].length() / 2];
                 for (int i = 0; i < insn.length; i++) insn[i] = (byte) Integer.parseInt(c[4].substring(2 * i, 2 * i + 2), 16);
                 long region = Long.parseLong(c[6], 16);
-                EmulatorHelper emu = new EmulatorHelper(currentProgram);
+                MN103Emu emu = new MN103Emu(currentProgram.getLanguage());
                 try {
                     byte[] pat = new byte[0x1000];
                     for (int i = 0; i < pat.length; i++) pat[i] = (byte) pattern(region + i);
-                    emu.writeMemory(ram.getAddress(region), pat);
+                    emu.writeMemory(ram, region, pat);
                     byte[] buf = new byte[insn.length + 8];
                     System.arraycopy(insn, 0, buf, 0, insn.length);
                     for (int i = insn.length; i < buf.length; i++) buf[i] = (byte) 0xcb;
-                    emu.writeMemory(ram.getAddress(code), buf);
+                    emu.writeMemory(ram, code, buf);
                     for (String kv : c[5].split(" ")) {
                         String[] p = kv.split("=");
                         long v = Long.parseLong(p[1], 16);
@@ -52,26 +51,25 @@ public class MN103EmuTests extends GhidraScript {
                             emu.writeRegister("V", BigInteger.valueOf((v >> 3) & 1));
                         } else emu.writeRegister(p[0], BigInteger.valueOf(v));
                     }
-                    emu.writeRegister(emu.getPCRegister(), BigInteger.valueOf(code));
-                    boolean ok = emu.step(monitor);
+                    emu.setPC(code);
+                    String err = emu.step();
+                    boolean ok = err == null;
                     StringBuilder sb = new StringBuilder(id);
-                    if (!ok) sb.append("\tERR ").append(emu.getLastError());
+                    if (!ok) sb.append("\tERR ").append(err);
                     for (String reg : REGS) sb.append('\t').append(emu.readRegister(reg).toString(16));
                     long f = emu.readRegister("Z").longValue() | (emu.readRegister("N").longValue() << 1)
                             | (emu.readRegister("C").longValue() << 2) | (emu.readRegister("V").longValue() << 3);
                     sb.append('\t').append(Long.toHexString(f));
                     sb.append('\t').append(emu.readRegister("mdr").toString(16));
                     sb.append('\t').append(emu.readRegister("sp").toString(16));
-                    byte[] after = emu.readMemory(ram.getAddress(region), 0x1000);
+                    byte[] after = emu.readMemory(ram, region, 0x1000);
                     CRC32 crc = new CRC32();
                     crc.update(after);
                     sb.append('\t').append(Long.toHexString(crc.getValue()));
-                    sb.append('\t').append(emu.readRegister(emu.getPCRegister()).toString(16));
+                    sb.append('\t').append(emu.readRegister("pc").toString(16));
                     w.println(sb);
                 } catch (Exception e) {
                     w.println(id + "\tEXC " + e);
-                } finally {
-                    emu.dispose();
                 }
             }
         }

@@ -70,11 +70,11 @@ public class MN103LoadSymbols extends GhidraScript {
                     if (kind.equals("func") || kind.equals("extern")) {
                         fnames.put(ad, name);
                         if (iNote >= 0 && iNote < c.size() && !c.get(iNote).isEmpty())
-                            currentProgram.getListing().setComment(ad, CodeUnit.PLATE_COMMENT, c.get(iNote));
+                            currentProgram.getListing().setComment(ad, CommentType.PLATE, c.get(iNote));
                     } else if (!kind.equals("region")) {
                         st.createLabel(ad, name, SourceType.IMPORTED);
                         if (iNote >= 0 && iNote < c.size() && !c.get(iNote).isEmpty())
-                            currentProgram.getListing().setComment(ad, CodeUnit.EOL_COMMENT, c.get(iNote));
+                            currentProgram.getListing().setComment(ad, CommentType.EOL, c.get(iNote));
                         nl++;
                     }
                 } catch (Exception e) { skipped++; }

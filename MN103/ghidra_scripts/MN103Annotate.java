@@ -100,7 +100,7 @@ public class MN103Annotate extends GhidraScript {
             if (text.length() > 0) {
                 String t = text.toString().stripTrailing();
                 if (curDoc != null) fileDoc.put(curDoc, t);
-                else if (curPre != null) { currentProgram.getListing().setComment(curPre, CodeUnit.PRE_COMMENT, t); nc++; }
+                else if (curPre != null) { currentProgram.getListing().setComment(curPre, CommentType.PRE, t); nc++; }
                 else if (cur != null) cur.setComment(t);
                 text.setLength(0);
             }
@@ -125,7 +125,7 @@ public class MN103Annotate extends GhidraScript {
                     break;
                 }
                 case "pre": curPre = toAddr(w[1]); break;
-                case "eol": currentProgram.getListing().setComment(toAddr(w[1]), CodeUnit.EOL_COMMENT, l.split("\\s+", 3)[2]); nc++; break;
+                case "eol": currentProgram.getListing().setComment(toAddr(w[1]), CommentType.EOL, l.split("\\s+", 3)[2]); nc++; break;
                 case "data": {
                     Address ad = toAddr(w[1]);
                     if (getMemoryBlock(ad) == null) { warn.add("no memory at " + w[1] + " (add a block with MN103AddRamBlock)"); break; }

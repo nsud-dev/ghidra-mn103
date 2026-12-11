@@ -7,7 +7,6 @@
 //   "must_fail_" has a deliberately wrong expectation and passes only if the check fails.
 // Prints one line per case and "CASES: n pass, m fail"; the script throws if any case fails, so headless runs exit non-zero.
 // @category MN103
-import ghidra.app.emulator.EmulatorHelper;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.*;
 import java.io.*;
@@ -27,27 +26,27 @@ public class MN103CaseTests extends GhidraScript {
             String[] c = line.split("\t");
             String name = c[0];
             byte[] insn = hex(c[1]);
-            EmulatorHelper emu = new EmulatorHelper(currentProgram);
+            MN103Emu emu = new MN103Emu(currentProgram.getLanguage());
             StringBuilder bad = new StringBuilder();
             try {
                 byte[] buf = Arrays.copyOf(insn, insn.length + 8);
                 for (int i = insn.length; i < buf.length; i++) buf[i] = (byte) 0xcb;
-                emu.writeMemory(ram.getAddress(code), buf);
+                emu.writeMemory(ram, (code), buf);
                 for (String kv : c[3].trim().split(" ")) {
                     if (kv.isEmpty()) continue;
                     String[] p = kv.split("=");
-                    if (p[0].startsWith("@")) emu.writeMemory(ram.getAddress(Long.parseLong(p[0].substring(1), 16)), hex(p[1]));
+                    if (p[0].startsWith("@")) emu.writeMemory(ram, (Long.parseLong(p[0].substring(1), 16)), hex(p[1]));
                     else emu.writeRegister(p[0], new BigInteger(p[1], 16));
                 }
-                emu.writeRegister(emu.getPCRegister(), BigInteger.valueOf(code));
+                emu.setPC(code);
                 int steps = c.length > 5 ? Integer.parseInt(c[5].trim()) : 1;
                 for (int s = 0; s < steps && bad.length() == 0; s++)
-                    if (!emu.step(monitor)) bad.append(" step ").append(s + 1).append(" failed: ").append(emu.getLastError());
+                    { String err = emu.step(); if (err != null) bad.append(" step ").append(s + 1).append(" failed: ").append(err); }
                 for (String kv : c[4].trim().split(" ")) {
                     String[] p = kv.split("=");
                     if (p[0].startsWith("@")) {
                         byte[] want = hex(p[1]);
-                        byte[] got = emu.readMemory(ram.getAddress(Long.parseLong(p[0].substring(1), 16)), want.length);
+                        byte[] got = emu.readMemory(ram, (Long.parseLong(p[0].substring(1), 16)), want.length);
                         if (!Arrays.equals(got, want)) bad.append(' ').append(p[0]).append(" got ").append(tohex(got)).append(" want ").append(p[1]);
                         continue;
                     }
@@ -57,8 +56,6 @@ public class MN103CaseTests extends GhidraScript {
                 }
             } catch (Exception e) {
                 bad.append(" exception ").append(e);
-            } finally {
-                emu.dispose();
             }
             boolean ok = name.startsWith("must_fail_") ? bad.length() > 0 : bad.length() == 0;
             if (ok) pass++; else fail++;
